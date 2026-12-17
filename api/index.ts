@@ -101,26 +101,29 @@ function contributionAmount(
   return 0
 }
 
-/** Public: all class templates */
+const CLASS_SELECT = `
+  id, nombre, descripcion, dia_de_la_semana, hora_inicio,
+  duracion_minutos, precio, activo
+`
+
+/** Public: all class templates (includes paused, for Clases admin UI) */
 app.get('/classes', async (c) => {
   const result = await pool.query<ClassRow>(
-    `SELECT id, nombre, descripcion, dia_de_la_semana, hora_inicio,
-            duracion_minutos, precio
+    `SELECT ${CLASS_SELECT}
      FROM classes
-     ORDER BY dia_de_la_semana, hora_inicio`,
+     ORDER BY activo DESC, dia_de_la_semana, hora_inicio`,
   )
   return c.json(result.rows.map(mapClass))
 })
 
-/** Public: classes scheduled for a calendar date */
+/** Public: active classes scheduled for a calendar date */
 app.get('/classes/for-date/:fecha', async (c) => {
   const fecha = param(c, 'fecha')
   const day = new Date(`${fecha}T12:00:00`).getDay()
   const result = await pool.query<ClassRow>(
-    `SELECT id, nombre, descripcion, dia_de_la_semana, hora_inicio,
-            duracion_minutos, precio
+    `SELECT ${CLASS_SELECT}
      FROM classes
-     WHERE dia_de_la_semana = $1
+     WHERE dia_de_la_semana = $1 AND COALESCE(activo, true) = true
      ORDER BY hora_inicio`,
     [day],
   )
@@ -129,9 +132,7 @@ app.get('/classes/for-date/:fecha', async (c) => {
 
 app.get('/classes/:id', async (c) => {
   const result = await pool.query<ClassRow>(
-    `SELECT id, nombre, descripcion, dia_de_la_semana, hora_inicio,
-            duracion_minutos, precio
-     FROM classes WHERE id = $1`,
+    `SELECT ${CLASS_SELECT} FROM classes WHERE id = $1`,
     [param(c, 'id')],
   )
   const row = result.rows[0]
@@ -152,8 +153,7 @@ app.post('/classes', requireAdmin, async (c) => {
     `INSERT INTO classes
        (nombre, descripcion, dia_de_la_semana, hora_inicio, duracion_minutos, precio)
      VALUES ($1, $2, $3, $4::time, $5, $6)
-     RETURNING id, nombre, descripcion, dia_de_la_semana, hora_inicio,
-               duracion_minutos, precio`,
+     RETURNING ${CLASS_SELECT}`,
     [
       body.nombre.trim(),
       body.descripcion?.trim() ?? '',
@@ -175,7 +175,22 @@ app.put('/classes/:id', requireAdmin, async (c) => {
     horaInicio: string
     duracionMinutos: number
     precio: number
+    activo?: boolean
   }>()
+  const params: (string | number | boolean)[] = [
+    id,
+    body.nombre.trim(),
+    body.descripcion?.trim() ?? '',
+    body.diaDeLaSemana,
+    body.horaInicio,
+    body.duracionMinutos,
+    body.precio,
+  ]
+  let activoSql = ''
+  if (typeof body.activo === 'boolean') {
+    params.push(body.activo)
+    activoSql = `, activo = $${params.length}`
+  }
   const result = await pool.query<ClassRow>(
     `UPDATE classes SET
        nombre = $2,
@@ -183,20 +198,27 @@ app.put('/classes/:id', requireAdmin, async (c) => {
        dia_de_la_semana = $4,
        hora_inicio = $5::time,
        duracion_minutos = $6,
-       precio = $7,
+       precio = $7${activoSql},
        updated_at = now()
      WHERE id = $1
-     RETURNING id, nombre, descripcion, dia_de_la_semana, hora_inicio,
-               duracion_minutos, precio`,
-    [
-      id,
-      body.nombre.trim(),
-      body.descripcion?.trim() ?? '',
-      body.diaDeLaSemana,
-      body.horaInicio,
-      body.duracionMinutos,
-      body.precio,
-    ],
+     RETURNING ${CLASS_SELECT}`,
+    params,
+  )
+  if (!result.rows[0]) return c.json({ error: 'Not found' }, 404)
+  return c.json(mapClass(result.rows[0]))
+})
+
+app.patch('/classes/:id/activo', requireAdmin, async (c) => {
+  const id = param(c, 'id')
+  const body = await c.req.json<{ activo: boolean }>()
+  if (typeof body.activo !== 'boolean') {
+    return c.json({ error: 'activo must be a boolean' }, 400)
+  }
+  const result = await pool.query<ClassRow>(
+    `UPDATE classes SET activo = $2, updated_at = now()
+     WHERE id = $1
+     RETURNING ${CLASS_SELECT}`,
+    [id, body.activo],
   )
   if (!result.rows[0]) return c.json({ error: 'Not found' }, 404)
   return c.json(mapClass(result.rows[0]))

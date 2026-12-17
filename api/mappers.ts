@@ -33,6 +33,7 @@ export type ClassRow = {
   hora_inicio: string | Date
   duracion_minutos: number
   precio: string | number
+  activo: boolean
 }
 
 export function mapClass(row: ClassRow) {
@@ -44,6 +45,8 @@ export function mapClass(row: ClassRow) {
     horaInicio: formatHora(row.hora_inicio),
     duracionMinutos: Number(row.duracion_minutos),
     precio: Number(row.precio),
+    // Default true: existing templates are active until explicitly paused.
+    activo: row.activo !== false,
   }
 }
 

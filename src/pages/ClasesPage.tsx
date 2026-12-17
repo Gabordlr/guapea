@@ -2,7 +2,13 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { authClient } from "../auth/client";
 import { ConfirmDialog } from "../components/ConfirmDialog";
-import { deleteClass, listClasses, saveClass } from "../storage/repository";
+import {
+  deleteClass,
+  isClassActive,
+  listClasses,
+  saveClass,
+  setClassActive,
+} from "../storage/repository";
 import type { Clase, DiaSemana } from "../types";
 import {
   DIAS,
@@ -13,6 +19,11 @@ import {
 } from "../utils/format";
 
 const HORAS_INICIO = listHorasInicio(15);
+
+type PauseIntent = {
+  clase: Clase;
+  nextActivo: boolean;
+};
 
 const EMPTY_FORM = {
   nombre: "",
@@ -31,6 +42,8 @@ export function ClasesPage() {
   const [pendingDeleteClass, setPendingDeleteClass] = useState<Clase | null>(
     null,
   );
+  const [pendingPause, setPendingPause] = useState<PauseIntent | null>(null);
+  const [pauseError, setPauseError] = useState<string | null>(null);
   const [editing, setEditing] = useState<Clase | null>(null);
   const [form, setForm] = useState(EMPTY_FORM);
   const [formError, setFormError] = useState<string | null>(null);
@@ -135,6 +148,20 @@ export function ClasesPage() {
       refresh();
     } catch (err) {
       setFormError(err instanceof Error ? err.message : "No se pudo borrar");
+    }
+  }
+
+  async function confirmPauseClass() {
+    if (!pendingPause) return;
+    setPauseError(null);
+    try {
+      await setClassActive(pendingPause.clase, pendingPause.nextActivo);
+      setPendingPause(null);
+      refresh();
+    } catch (err) {
+      setPauseError(
+        err instanceof Error ? err.message : "No se pudo actualizar",
+      );
     }
   }
 
@@ -343,15 +370,28 @@ export function ClasesPage() {
           </p>
         ) : (
           allClasses.map((c) => (
-            <div key={c.id} className="class-card">
+            <div
+              key={c.id}
+              className={`class-card${isClassActive(c) ? "" : " class-card--paused"}`}
+            >
               <div className="class-card-top">
                 <div>
-                  <h3>{c.nombre}</h3>
+                  <h3>
+                    {c.nombre}
+                    {!isClassActive(c) ? (
+                      <span className="badge badge-muted">Pausada</span>
+                    ) : null}
+                  </h3>
                   <p>
                     {DIAS[c.diaDeLaSemana]} · {formatHorario(c)} ·{" "}
                     {formatMoney(c.precio)}
                   </p>
                   {c.descripcion ? <p>{c.descripcion}</p> : null}
+                  {!isClassActive(c) ? (
+                    <p className="empty">
+                      No aparece en cobro hasta que la reactives.
+                    </p>
+                  ) : null}
                 </div>
                 <div className="class-actions">
                   <button
@@ -360,6 +400,19 @@ export function ClasesPage() {
                     onClick={() => startEdit(c)}
                   >
                     Editar
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    onClick={() => {
+                      setPauseError(null);
+                      setPendingPause({
+                        clase: c,
+                        nextActivo: isClassActive(c) ? false : true,
+                      });
+                    }}
+                  >
+                    {isClassActive(c) ? "Pausar" : "Reactivar"}
                   </button>
                   <button
                     type="button"
@@ -374,6 +427,29 @@ export function ClasesPage() {
           ))
         )}
       </div>
+
+      {pendingPause ? (
+        <ConfirmDialog
+          title={
+            pendingPause.nextActivo
+              ? "¿Reactivar clase?"
+              : "¿Pausar clase?"
+          }
+          message={
+            pendingPause.nextActivo
+              ? `“${pendingPause.clase.nombre}” volverá al horario de cobro.`
+              : `“${pendingPause.clase.nombre}” dejará de aparecer en cobro. Puedes reactivarla cuando quieras.`
+          }
+          confirmLabel={pendingPause.nextActivo ? "Reactivar" : "Pausar"}
+          danger={false}
+          error={pauseError}
+          onConfirm={confirmPauseClass}
+          onCancel={() => {
+            setPendingPause(null);
+            setPauseError(null);
+          }}
+        />
+      ) : null}
 
       {pendingDeleteClass ? (
         <ConfirmDialog
