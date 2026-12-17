@@ -1,4 +1,4 @@
-import { apiFetch } from '../api/http'
+import { ApiError, apiFetch } from '../api/http'
 import type {
   Asistente,
   Clase,
@@ -23,20 +23,30 @@ export function todayISO(): string {
   return `${y}-${m}-${day}`
 }
 
+export function isClassActive(c: Pick<Clase, 'activo'>): boolean {
+  return c.activo !== false
+}
+
+function normalizeClase(c: Clase): Clase {
+  return { ...c, activo: isClassActive(c) }
+}
+
 export async function listClasses(): Promise<Clase[]> {
-  return apiFetch<Clase[]>('/classes')
+  const rows = await apiFetch<Clase[]>('/classes')
+  return rows.map(normalizeClase)
 }
 
 export async function getClass(id: string): Promise<Clase | undefined> {
   try {
-    return await apiFetch<Clase>(`/classes/${id}`)
+    const row = await apiFetch<Clase>(`/classes/${id}`)
+    return normalizeClase(row)
   } catch {
     return undefined
   }
 }
 
 export async function saveClass(
-  input: Omit<Clase, 'id'> & { id?: string },
+  input: Omit<Clase, 'id' | 'activo'> & { id?: string },
 ): Promise<Clase> {
   if (input.id) {
     return apiFetch<Clase>(`/classes/${input.id}`, {
@@ -70,8 +80,43 @@ export async function deleteClass(id: string): Promise<void> {
   await apiFetch(`/classes/${id}`, { method: 'DELETE', auth: true })
 }
 
+export async function setClassActive(
+  clase: Clase,
+  activo: boolean,
+): Promise<Clase> {
+  const body = {
+    nombre: clase.nombre,
+    descripcion: clase.descripcion,
+    diaDeLaSemana: clase.diaDeLaSemana,
+    horaInicio: clase.horaInicio,
+    duracionMinutos: clase.duracionMinutos,
+    precio: clase.precio,
+    activo,
+  }
+
+  try {
+    const row = await apiFetch<Clase>(`/classes/${clase.id}/activo`, {
+      method: 'PATCH',
+      auth: true,
+      body: JSON.stringify({ activo }),
+    })
+    return normalizeClase(row)
+  } catch (err) {
+    const usePut =
+      err instanceof ApiError && (err.status === 404 || err.status === 405)
+    if (!usePut) throw err
+    const row = await apiFetch<Clase>(`/classes/${clase.id}`, {
+      method: 'PUT',
+      auth: true,
+      body: JSON.stringify(body),
+    })
+    return normalizeClase(row)
+  }
+}
+
 export async function classesForDate(fecha: string): Promise<Clase[]> {
-  return apiFetch<Clase[]>(`/classes/for-date/${fecha}`)
+  const rows = await apiFetch<Clase[]>(`/classes/for-date/${fecha}`)
+  return rows.map(normalizeClase)
 }
 
 export async function getAttendance(

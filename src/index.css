@@ -878,6 +878,32 @@ input[type='number']::-webkit-inner-spin-button {
   overflow: hidden;
 }
 
+.class-card--paused {
+  opacity: 0.82;
+  border-style: dashed;
+}
+
+.class-card h3 .badge {
+  margin-left: 0.45rem;
+  vertical-align: middle;
+}
+
+.badge {
+  display: inline-block;
+  padding: 0.1rem 0.45rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.badge-muted {
+  color: var(--muted);
+  background: var(--surface-2, rgba(128, 128, 128, 0.15));
+  border: 1px solid var(--border);
+}
+
 .class-card-top {
   display: flex;
   flex-direction: column;
@@ -905,7 +931,7 @@ input[type='number']::-webkit-inner-spin-button {
 
 .class-actions {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 0.4rem;
   width: 100%;
 }

@@ -19,6 +19,8 @@ export interface Clase {
   horaInicio: string // HH:MM
   duracionMinutos: number
   precio: number
+  /** false = paused; hidden from daily cobro until reactivated */
+  activo: boolean
 }
 
 export interface Asistente {

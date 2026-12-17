@@ -23,6 +23,7 @@ const DEMO_CLASSES: Clase[] = [
     horaInicio: '19:00',
     duracionMinutos: 60,
     precio: 150,
+    activo: true,
   },
   {
     id: 'demo-avanzados',
@@ -32,6 +33,7 @@ const DEMO_CLASSES: Clase[] = [
     horaInicio: '20:00',
     duracionMinutos: 90,
     precio: 150,
+    activo: true,
   },
 ]
 
